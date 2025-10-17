@@ -1,0 +1,280 @@
+import pandas as pd
+import matplotlib.pyplot as plt
+import seaborn as sns
+import numpy as np
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import LabelEncoder
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.linear_model import LogisticRegression
+from sklearn.tree import DecisionTreeClassifier
+from sklearn.metrics import accuracy_score, classification_report, confusion_matrix
+import warnings
+warnings.filterwarnings('ignore')
+
+print("="*70)
+print("TITANIC DATASET - MACHINE LEARNING & AGENTIC AI ANALYSIS")
+print("="*70)
+
+# ============================================================================
+# ХЭСЭГ 1: ӨГӨГДӨЛ АЧААЛАХ БА АНХНЫ ШИНЖИЛГЭЭ
+# ============================================================================
+url = "https://raw.githubusercontent.com/datasciencedojo/datasets/master/titanic.csv"
+df = pd.read_csv(url)
+print("\nDataset loaded:", df.shape)
+print(f"   • Total passengers: {len(df)}")
+print(f"   • Columns: {len(df.columns)}")
+
+print("\nMissing values:")
+missing = df.isnull().sum()
+for col, count in missing[missing > 0].items():
+    print(f"   • {col}: {count} ({count/len(df)*100:.1f}%)")
+
+# ============================================================================
+# ХЭСЭГ 2: ӨГӨГДЛИЙГ БОЛОВСРУУЛАХ (Data Preprocessing)
+# ============================================================================
+print("\n" + "="*70)
+print("DATA PREPROCESSING")
+print("="*70)
+
+df_processed = df.copy()
+
+df_processed['Age'].fillna(df_processed['Age'].median(), inplace=True)
+df_processed['Embarked'].fillna(df_processed['Embarked'].mode()[0], inplace=True)
+df_processed['Fare'].fillna(df_processed['Fare'].median(), inplace=True)
+
+df_processed['FamilySize'] = df_processed['SibSp'] + df_processed['Parch'] + 1
+df_processed['IsAlone'] = (df_processed['FamilySize'] == 1).astype(int)
+
+le_sex = LabelEncoder()
+df_processed['Sex_encoded'] = le_sex.fit_transform(df_processed['Sex'])
+
+le_embarked = LabelEncoder()
+df_processed['Embarked_encoded'] = le_embarked.fit_transform(df_processed['Embarked'])
+
+print("Data preprocessing complete")
+print("   • Added features: FamilySize, IsAlone")
+print("   • Missing values handled")
+
+# ============================================================================
+# ХЭСЭГ 3: EXPLORATORY DATA ANALYSIS (EDA)
+# ============================================================================
+print("\n" + "="*70)
+print("EXPLORATORY DATA ANALYSIS (EDA)")
+print("="*70)
+
+print("\nSurvival Statistics:")
+survival_rate = df['Survived'].mean() * 100
+print(f"   • Overall survival rate: {survival_rate:.1f}%")
+print(f"   • Survived: {df['Survived'].sum()}")
+print(f"   • Died: {len(df) - df['Survived'].sum()}")
+
+print("\nBy Gender:")
+survival_by_sex = df.groupby('Sex')['Survived'].agg(['sum', 'count', 'mean'])
+for sex in survival_by_sex.index:
+    survived = survival_by_sex.loc[sex, 'sum']
+    total = survival_by_sex.loc[sex, 'count']
+    rate = survival_by_sex.loc[sex, 'mean'] * 100
+    print(f"   • {sex}: {survived}/{total} ({rate:.1f}%)")
+
+print("\nBy Class:")
+survival_by_class = df.groupby('Pclass')['Survived'].agg(['sum', 'count', 'mean'])
+for pclass in survival_by_class.index:
+    survived = survival_by_class.loc[pclass, 'sum']
+    total = survival_by_class.loc[pclass, 'count']
+    rate = survival_by_class.loc[pclass, 'mean'] * 100
+    print(f"   • Class {pclass}: {survived}/{total} ({rate:.1f}%)")
+
+print("\nAge Information:")
+print(f"   • Mean age: {df['Age'].mean():.1f}")
+print(f"   • Median age: {df['Age'].median():.1f}")
+print(f"   • Min age: {df['Age'].min():.0f}")
+print(f"   • Max age: {df['Age'].max():.0f}")
+
+# ============================================================================
+# ХЭСЭГ 4: МАШИН СУРГАЛТЫН ЗАГВАРУУД
+# ============================================================================
+print("\n" + "="*70)
+print("MACHINE LEARNING MODELS")
+print("="*70)
+
+features = ['Pclass', 'Sex_encoded', 'Age', 'Fare', 'FamilySize', 
+            'IsAlone', 'Embarked_encoded']
+X = df_processed[features]
+y = df_processed['Survived']
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42, stratify=y
+)
+
+print("\nDataset split:")
+print(f"   • Train set: {len(X_train)}")
+print(f"   • Test set: {len(X_test)}")
+
+models = {
+    'Logistic Regression': LogisticRegression(max_iter=1000, random_state=42),
+    'Decision Tree': DecisionTreeClassifier(random_state=42, max_depth=5),
+    'Random Forest': RandomForestClassifier(n_estimators=100, random_state=42)
+}
+
+results = {}
+print("\nTraining models...\n")
+
+for name, model in models.items():
+    model.fit(X_train, y_train)
+    y_pred_train = model.predict(X_train)
+    y_pred_test = model.predict(X_test)
+    train_acc = accuracy_score(y_train, y_pred_train)
+    test_acc = accuracy_score(y_test, y_pred_test)
+    results[name] = {'train_accuracy': train_acc, 'test_accuracy': test_acc, 'predictions': y_pred_test}
+    
+    print(f"{name}:")
+    print(f"   • Train accuracy: {train_acc*100:.2f}%")
+    print(f"   • Test accuracy: {test_acc*100:.2f}%")
+    print(f"   • Overfitting: {(train_acc - test_acc)*100:.2f}%\n")
+
+best_model_name = max(results, key=lambda x: results[x]['test_accuracy'])
+best_accuracy = results[best_model_name]['test_accuracy']
+
+print(f"Best model: {best_model_name}")
+print(f"Accuracy: {best_accuracy*100:.2f}%")
+
+print("\nFeature importance (Random Forest):")
+rf_model = models['Random Forest']
+feature_importance = pd.DataFrame({
+    'feature': features,
+    'importance': rf_model.feature_importances_
+}).sort_values('importance', ascending=False)
+
+for idx, row in feature_importance.iterrows():
+    print(f"   • {row['feature']}: {row['importance']:.4f}")
+
+# ============================================================================
+# ХЭСЭГ 5: AGENTIC AI
+# ============================================================================
+print("\n" + "="*70)
+print("AGENTIC AI DECISION MAKING")
+print("="*70)
+
+def agent_decision_maker(passenger_data):
+    model = models['Random Forest']
+    prediction = model.predict([passenger_data])[0]
+    probability = model.predict_proba([passenger_data])[0]
+    survival_prob = probability[1] * 100
+    
+    decision = {
+        'survived': bool(prediction),
+        'probability': survival_prob,
+        'confidence': 'High' if max(probability) > 0.7 else 'Medium' if max(probability) > 0.5 else 'Low',
+        'recommendation': ''
+    }
+    
+    if survival_prob > 70:
+        decision['recommendation'] = "High chance of survival."
+    elif survival_prob > 50:
+        decision['recommendation'] = "Medium chance of survival."
+    else:
+        decision['recommendation'] = "Low chance of survival."
+    
+    return decision
+
+print("\nAgentic AI test cases:\n")
+
+test_cases = [
+    {'name': 'Female, 1st class, 25 years old', 'data': [1, 0, 25, 100, 1, 1, 0]},
+    {'name': 'Male, 3rd class, 30 years old', 'data': [3, 1, 30, 8, 1, 1, 0]},
+    {'name': 'Child, 2nd class, 5 years old', 'data': [2, 1, 5, 50, 4, 0, 1]}
+]
+
+for case in test_cases:
+    decision = agent_decision_maker(case['data'])
+    print(f"{case['name']}:")
+    print(f"   • Prediction: {'Survived' if decision['survived'] else 'Did not survive'}")
+    print(f"   • Probability: {decision['probability']:.1f}%")
+    print(f"   • Confidence: {decision['confidence']}")
+    print(f"   • Recommendation: {decision['recommendation']}\n")
+
+# ============================================================================
+# ХЭСЭГ 6: ВИЗУАЛИЗАЦИ
+# ============================================================================
+print("="*70)
+print("CREATING VISUALIZATIONS")
+print("="*70)
+
+fig = plt.figure(figsize=(16, 10))
+
+plt.subplot(2, 3, 1)
+sns.barplot(x='Sex', y='Survived', data=df, palette=['lightblue', 'pink'])
+plt.title('Survival by Gender', fontsize=12, fontweight='bold')
+plt.ylabel('Survival Rate')
+
+plt.subplot(2, 3, 2)
+sns.barplot(x='Pclass', y='Survived', data=df, palette='viridis')
+plt.title('Survival by Class', fontsize=12, fontweight='bold')
+plt.ylabel('Survival Rate')
+
+plt.subplot(2, 3, 3)
+plt.hist([df[df['Survived']==1]['Age'].dropna(), 
+          df[df['Survived']==0]['Age'].dropna()], 
+         label=['Survived', 'Died'], bins=20, alpha=0.7)
+plt.title('Age Distribution', fontsize=12, fontweight='bold')
+plt.xlabel('Age')
+plt.ylabel('Count')
+plt.legend()
+
+plt.subplot(2, 3, 4)
+cm = confusion_matrix(y_test, results['Random Forest']['predictions'])
+sns.heatmap(cm, annot=True, fmt='d', cmap='Blues')
+plt.title('Confusion Matrix (Random Forest)', fontsize=12, fontweight='bold')
+plt.ylabel('Actual')
+plt.xlabel('Predicted')
+
+plt.subplot(2, 3, 5)
+feature_importance_sorted = feature_importance.sort_values('importance')
+plt.barh(feature_importance_sorted['feature'], feature_importance_sorted['importance'])
+plt.title('Feature Importance', fontsize=12, fontweight='bold')
+plt.xlabel('Importance')
+
+plt.subplot(2, 3, 6)
+model_names = list(results.keys())
+accuracies = [results[name]['test_accuracy']*100 for name in model_names]
+plt.bar(model_names, accuracies, color=['skyblue', 'lightgreen', 'salmon'])
+plt.title('Model Accuracy Comparison', fontsize=12, fontweight='bold')
+plt.ylabel('Accuracy (%)')
+plt.xticks(rotation=15, ha='right')
+plt.ylim([0, 100])
+
+plt.tight_layout()
+plt.show()
+
+# ============================================================================
+# ЭЦСИЙН ДҮГНЭЛТ
+# ============================================================================
+print("\n" + "="*70)
+print("FINAL SUMMARY")
+print("="*70)
+
+print(f"""
+1. Data Analysis:
+   • Females had {survival_by_sex.loc['female', 'mean']*100 - survival_by_sex.loc['male', 'mean']*100:.1f}% higher survival rate
+   • 1st class passengers had the highest survival rate
+   • Family size affected survival
+
+2. Machine Learning:
+   • Best model: {best_model_name}
+   • Accuracy: {best_accuracy*100:.2f}%
+   • Most important features: {feature_importance.iloc[0]['feature']}, {feature_importance.iloc[1]['feature']}
+
+3. Agentic AI:
+   • Automated decision-making system developed
+   • Predicts survival probability
+   • Provides recommendation
+
+4. Practical Use:
+   • Risk assessment
+   • Predictive modeling
+   • Decision support systems
+""")
+
+print("="*70)
+print("ANALYSIS COMPLETED SUCCESSFULLY")
+print("="*70)
